@@ -1,0 +1,13 @@
+.env
+.idea/
+.vscode/
+.DS_Store
+
+bin/
+coverage.out
+*.test
+
+data/
+tmp/
+
+go.work

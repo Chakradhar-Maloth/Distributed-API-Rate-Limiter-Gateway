@@ -1,0 +1,54 @@
+{
+  "uid": "gateway-overview",
+  "title": "Distributed API Gateway Overview",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Gateway RPS",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "sum(rate(gateway_requests_total[1m])) by (status)",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Gateway p99 Latency",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(gateway_request_seconds_bucket[1m])) by (le))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Rate Limiter Decisions",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "sum(rate(ratelimiter_decisions_total[1m])) by (tenant, allowed)",
+          "legendFormat": "{{tenant}} allowed={{allowed}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Rate Limiter Decision Latency",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(ratelimiter_decision_seconds_bucket[1m])) by (le, algorithm))",
+          "legendFormat": "{{algorithm}} p99"
+        }
+      ]
+    }
+  ]
+}

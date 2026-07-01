@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package ratelimiter.v1;
+
+option go_package = "github.com/dinesh-reddys/distributed-api-rate-limiter-gateway/internal/ratelimit";
+
+service RateLimiter {
+  rpc Allow(AllowRequest) returns (AllowResponse);
+}
+
+message AllowRequest {
+  string request_id = 1;
+  string tenant_id = 2;
+  string route = 3;
+  string method = 4;
+  int64 cost = 5;
+}
+
+message AllowResponse {
+  string request_id = 1;
+  bool allowed = 2;
+  int64 limit = 3;
+  int64 remaining = 4;
+  int64 retry_after_ms = 5;
+  string reason = 6;
+  string algorithm = 7;
+}

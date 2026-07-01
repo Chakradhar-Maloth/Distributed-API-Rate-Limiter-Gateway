@@ -1,0 +1,130 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", ""]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 20
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: gateway
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: gateway
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway -d gateway"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  ratelimiter:
+    build: .
+    command: ["/app/ratelimiter"]
+    environment:
+      RATE_LIMITER_GRPC_ADDR: ":50051"
+      RATE_LIMITER_METRICS_ADDR: ":9091"
+      REDIS_ADDR: "redis://redis:6379/0"
+      POSTGRES_DSN: "postgres://gateway:gateway@postgres:5432/gateway?sslmode=disable"
+      TENANT_POLICIES_JSON: |
+        [
+          {"tenant_id":"public","algorithm":"sliding_window","limit":120,"window":"1m"},
+          {"tenant_id":"pro","algorithm":"token_bucket","limit":1000,"burst":1000,"window":"1s","refill_per_second":1000},
+          {"tenant_id":"internal","algorithm":"token_bucket","limit":5000,"burst":5000,"window":"1s","refill_per_second":5000}
+        ]
+    ports:
+      - "50051:50051"
+      - "9091:9091"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9091/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  echo:
+    build: .
+    command: ["/app/echo"]
+    environment:
+      ECHO_HTTP_ADDR: ":8081"
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 20
+
+  gateway:
+    build: .
+    command: ["/app/gateway"]
+    environment:
+      GATEWAY_HTTP_ADDR: ":8080"
+      RATE_LIMITER_GRPC_ADDR: "ratelimiter:50051"
+      UPSTREAM_URL: "http://echo:8081"
+      RATE_LIMITER_TIMEOUT: "35ms"
+      RATE_LIMITER_HEDGE_DELAY: "4ms"
+      RATE_LIMITER_RETRIES: "1"
+      RATE_LIMITER_FAIL_OPEN: "true"
+    ports:
+      - "8080:8080"
+    depends_on:
+      ratelimiter:
+        condition: service_healthy
+      echo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 20
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=24h"
+    volumes:
+      - ./configs/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      gateway:
+        condition: service_healthy
+      ratelimiter:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./configs/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./configs/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  redis-data:
+  postgres-data:
+  grafana-data:
