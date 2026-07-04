@@ -11,3 +11,8 @@ data/
 tmp/
 
 go.work
+
+# Documentations (Resume & Architecture)
+resume.md
+architecture.md
+
